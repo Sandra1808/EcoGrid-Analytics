@@ -24,6 +24,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -182,11 +183,22 @@ public class EcoGridController {
 
     @GetMapping("/api/demanda/historica")
     public List<DemandaHistoricaDto> listarDemandaHistorica(
+            @RequestHeader(name = "X-API-Key", required = false) String apiKey,
+            Authentication authentication,
             @RequestParam(name = "ccaaId", defaultValue = "1") Long ccaaId,
             @RequestParam(name = "desde")
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant desde,
             @RequestParam(name = "hasta")
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant hasta) {
+
+        boolean tieneSesion = authentication != null
+                && authentication.isAuthenticated()
+                && !(authentication instanceof AnonymousAuthenticationToken);
+
+        if (!tieneSesion) {
+            validarApiKey(apiKey);
+        }
+
         return demandaHistoricaService.buscar(ccaaId, desde, hasta);
     }
 

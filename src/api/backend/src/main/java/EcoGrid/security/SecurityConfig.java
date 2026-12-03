@@ -91,6 +91,7 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/predicciones/lote").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/demanda/historica").permitAll()
                         .anyRequest().authenticated())
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
