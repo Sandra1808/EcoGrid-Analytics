@@ -28,7 +28,15 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   loadScheduledTasks();
+
+  const backfillStart = document.getElementById('backfill-start-date');
+  const backfillSaveRaw = document.getElementById('backfill-save-raw');
+  if (backfillStart) backfillStart.addEventListener('change', () => refreshBackfillPreview(true));
+  if (backfillSaveRaw) backfillSaveRaw.addEventListener('change', () => refreshBackfillPreview(true));
 });
+
+let activeBackfillJobId = null;
+let backfillPolling = false;
 
 /* ==========================================================================
    1. ACCESO OPERATIVO
@@ -685,6 +693,178 @@ function copyModalContent() {
 /* ==========================================================================
    6. MODALES Y KPIS
    ========================================================================== */
+
+function openBackfillModal() {
+  const modal = document.getElementById('backfill-modal');
+  if (modal) modal.style.display = 'flex';
+  if (activeBackfillJobId) {
+    pollBackfillJob(activeBackfillJobId);
+  } else {
+    refreshBackfillPreview(false);
+  }
+}
+
+async function refreshBackfillPreview(includeSaveRaw) {
+  const report = document.getElementById('backfill-preview');
+  const confirmButton = document.getElementById('backfill-confirm');
+  const startInput = document.getElementById('backfill-start-date');
+  const saveRawInput = document.getElementById('backfill-save-raw');
+  if (!report || !confirmButton || !startInput || !saveRawInput) return;
+
+  confirmButton.disabled = true;
+  report.textContent = 'Consultando el último registro de cada fuente...';
+  const params = new URLSearchParams();
+  if (startInput.value) params.set('desde', startInput.value);
+  if (includeSaveRaw) params.set('save_raw', String(saveRawInput.checked));
+
+  try {
+    const query = params.toString();
+    const response = await fetch(`/api/backfill/preview${query ? `?${query}` : ''}`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || 'No se pudo consultar la previsualización');
+
+    if (!includeSaveRaw && typeof data.save_raw === 'boolean') {
+      saveRawInput.checked = data.save_raw;
+    }
+    renderBackfillPreview(data);
+    confirmButton.disabled = !data.ready || !data.estimated_requests;
+  } catch (error) {
+    report.textContent = `Error: ${error.message}`;
+    showToast(`Error al previsualizar backfill: ${error.message}`, 'error');
+  }
+}
+
+function renderBackfillPreview(data) {
+  const report = document.getElementById('backfill-preview');
+  if (!report) return;
+  const sourceLines = Object.values(data.sources || {}).map((source) => {
+    const lastSaved = source.last_saved_at || 'Sin registros previos';
+    const start = source.start_date || 'Debe seleccionarse manualmente';
+    return [
+      `${source.name}:`,
+      `  Último registro: ${lastSaved}${source.last_saved_at ? ' UTC' : ''}`,
+      `  Rango: ${start} -> ${source.end_date}`,
+      `  Tramos/peticiones: ${source.estimated_requests}`,
+      `  Volumen estimado: ${formatBackfillBytes(source.estimated_download_bytes)}`,
+      `  JSON locales estimados: ${source.estimated_files}`
+    ].join('\n');
+  });
+  const duration = Number(data.estimated_duration_seconds || 0);
+  const durationLabel = duration < 60
+    ? `${Math.ceil(duration)} s`
+    : `${Math.ceil(duration / 60)} min`;
+  report.textContent = [
+    data.message || '',
+    ...sourceLines,
+    `TOTAL: ${data.estimated_requests || 0} peticiones, ${data.estimated_files || 0} archivos JSON`,
+    `Descarga estimada: ${formatBackfillBytes(data.estimated_download_bytes || 0)}; duración: ${durationLabel}`,
+    `Zona de calendario para calcular las fechas: ${data.calendar_timezone || 'configurada en CALENDAR_TZ'}`,
+    data.warning || ''
+  ].filter(Boolean).join('\n\n');
+}
+
+function formatBackfillBytes(bytes) {
+  const value = Number(bytes || 0);
+  if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(value / 1024).toFixed(1)} KB`;
+}
+
+async function confirmBackfill() {
+  const confirmButton = document.getElementById('backfill-confirm');
+  const progress = document.getElementById('backfill-progress');
+  const startInput = document.getElementById('backfill-start-date');
+  const saveRawInput = document.getElementById('backfill-save-raw');
+  if (!confirmButton || !progress || !startInput || !saveRawInput) return;
+
+  confirmButton.disabled = true;
+  progress.textContent = 'Validando y poniendo el trabajo en cola...';
+  try {
+    const response = await fetch('/api/backfill', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        start_date: startInput.value || null,
+        save_raw: saveRawInput.checked
+      })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || 'No se pudo iniciar el backfill');
+    activeBackfillJobId = data.job_id;
+    progress.textContent = `Trabajo en cola: ${data.total_chunks} tramos.`;
+    pollBackfillJob(activeBackfillJobId);
+  } catch (error) {
+    progress.textContent = `Error: ${error.message}`;
+    showToast(`No se pudo iniciar el backfill: ${error.message}`, 'error');
+    confirmButton.disabled = false;
+  }
+}
+
+async function pollBackfillJob(jobId) {
+  if (backfillPolling) return;
+  backfillPolling = true;
+  const progress = document.getElementById('backfill-progress');
+  const confirmButton = document.getElementById('backfill-confirm');
+  const terminalStates = ['completed', 'partial', 'failed'];
+  try {
+    while (activeBackfillJobId === jobId) {
+      const response = await fetch(`/api/backfill/jobs/${encodeURIComponent(jobId)}`);
+      const job = await response.json();
+      if (!response.ok) throw new Error(job.detail || 'No se pudo consultar el estado del trabajo');
+      if (progress) {
+        const current = job.current_source
+          ? ` · ${job.current_source} ${job.current_date || ''}`
+          : '';
+        progress.textContent = `${job.status}: ${job.processed_chunks || 0}/${job.total_chunks || 0} tramos${current}`;
+      }
+      if (terminalStates.includes(job.status)) {
+        activeBackfillJobId = null;
+        if (confirmButton) confirmButton.disabled = false;
+        renderBackfillJobSummary(job);
+        if (job.status !== 'failed') {
+          showToast(
+            `Backfill ${job.status}: ${job.completed_chunks || 0} tramos correctos, ${job.failed_chunks || 0} fallidos`,
+            job.status === 'completed' ? 'success' : 'info'
+          );
+          await loadRawFiles();
+          await updateKpis();
+        } else {
+          showToast(`Backfill fallido: ${job.error || 'error sin detalle'}`, 'error');
+        }
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  } catch (error) {
+    activeBackfillJobId = null;
+    if (confirmButton) confirmButton.disabled = false;
+    if (progress) progress.textContent = `Error consultando el trabajo: ${error.message}`;
+    showToast(`Error consultando el backfill: ${error.message}`, 'error');
+  } finally {
+    backfillPolling = false;
+  }
+}
+
+function renderBackfillJobSummary(job) {
+  const report = document.getElementById('backfill-preview');
+  if (!report) return;
+  const lines = [
+    `Estado: ${job.status}`,
+    `Tramos completados: ${job.completed_chunks || 0}/${job.total_chunks || 0}`,
+    `Tramos fallidos: ${job.failed_chunks || 0}`,
+    `Duración: ${job.duration_seconds || 0} s`
+  ];
+  Object.entries(job.sources || {}).forEach(([source, result]) => {
+    lines.push(
+      `${source}: ${result.rows_merged || 0} filas MERGE; ` +
+      `${result.chunks_succeeded || 0} tramos correctos; ${result.chunks_failed || 0} fallidos`
+    );
+  });
+  (job.errors || []).forEach((item) => {
+    lines.push(`ERROR ${item.source} ${item.date}: ${item.error}`);
+  });
+  if (job.error) lines.push(`ERROR: ${job.error}`);
+  report.textContent = lines.join('\n');
+}
 
 function openGuideModal() {
   const modal = document.getElementById('guide-modal');

@@ -179,14 +179,19 @@
             <h2>Conectores de APIs y Orígenes de Datos (Modo Manual)</h2>
             <p>Configuración operativa, activación dinámica y disparo manual individual de conectores.</p>
           </div>
-          <button id="btn-refresh-sources" class="btn btn-secondary btn-sm" onclick="loadSources()">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="23 4 23 10 17 10"></polyline>
-              <polyline points="1 20 1 14 7 14"></polyline>
-              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-            </svg>
-            <span>Actualizar Estado</span>
-          </button>
+          <div class="header-action-group">
+            <button id="btn-backfill" class="btn btn-primary btn-sm" onclick="openBackfillModal()">
+              <span>Obtener datos desde el último registro</span>
+            </button>
+            <button id="btn-refresh-sources" class="btn btn-secondary btn-sm" onclick="loadSources()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+              </svg>
+              <span>Actualizar Estado</span>
+            </button>
+          </div>
         </div>
 
         <div class="sources-grid" id="sources-container">
@@ -658,11 +663,52 @@
 
         <div class="callout callout-neutral">
           <h4>Almacenamiento Local de Datos</h4>
-          <p>Las respuestas se guardan de forma estricta en <code>data/raw/{origen}_{YYYYMMDD_HHMMSS}.json</code> sin procesar en base de datos en esta Fase 1.</p>
+          <p>La ingesta manual conserva respuestas en <code>data/raw/</code>. El backfill puede guardar opcionalmente los JSON crudos y persistir las filas en Oracle.</p>
         </div>
       </div>
       <div class="modal-footer">
         <button class="btn btn-primary btn-sm" onclick="closeModal('guide-modal')">Aceptar y Continuar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de previsualización y confirmación del backfill -->
+  <div id="backfill-modal" class="modal-overlay" style="display: none;">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-badge">BACKFILL</span>
+          <h3>Obtener datos desde el último registro</h3>
+        </div>
+        <button class="btn-close" onclick="closeModal('backfill-modal')" title="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="callout callout-warning">
+          <h4>Persistencia en Oracle</h4>
+          <p>El proceso se ejecuta por días, de forma secuencial, con MERGE idempotente. El máximo configurable es 60 días por fuente y ejecución.</p>
+        </div>
+        <div class="backfill-options">
+          <label for="backfill-start-date">Fecha inicial (opcional si Oracle ya tiene registros)</label>
+          <input id="backfill-start-date" class="input-search" type="date">
+          <label class="backfill-checkbox">
+            <input id="backfill-save-raw" type="checkbox">
+            Guardar también los JSON crudos en <code>data/raw/</code>
+          </label>
+        </div>
+        <pre id="backfill-preview" class="backfill-report">Consultando Oracle...</pre>
+        <p id="backfill-progress" class="modal-footnote" aria-live="polite"></p>
+      </div>
+      <div class="modal-footer">
+        <span class="modal-footnote">Si cierras este panel durante la ejecución, el trabajo continúa en segundo plano.</span>
+        <div class="header-action-group">
+          <button id="backfill-cancel" class="btn btn-secondary btn-sm" onclick="closeModal('backfill-modal')">Cancelar</button>
+          <button id="backfill-confirm" class="btn btn-primary btn-sm" onclick="confirmBackfill()" disabled>Confirmar y descargar</button>
+        </div>
       </div>
     </div>
   </div>

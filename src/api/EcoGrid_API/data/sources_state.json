@@ -4,10 +4,10 @@
     "last_run": {
       "status": "SUCCESS",
       "http_code": 200,
-      "timestamp": "2026-11-26T16:59:14.789308",
-      "timestamp_formatted": "2026-11-26 16:59:14",
-      "saved_file": "open_meteo_20261126_165914.json",
-      "file_size": 33965,
+      "timestamp": "2026-12-07T12:22:27.644056",
+      "timestamp_formatted": "2026-12-07 12:22:27",
+      "saved_file": "open_meteo_20261207_122227.json",
+      "file_size": 33836,
       "summary": "Descarga exitosa de 168 registros horarios para Madrid (40.41, -3.73)",
       "error": null
     }
@@ -17,11 +17,11 @@
     "last_run": {
       "status": "SUCCESS",
       "http_code": 200,
-      "timestamp": "2026-11-26T16:59:14.788308",
-      "timestamp_formatted": "2026-11-26 16:59:14",
-      "saved_file": "omie_20261126_165914.json",
-      "file_size": 18479,
-      "summary": "Descarga exitosa de OMIE marginal para la fecha 20261126 (96 horas)",
+      "timestamp": "2026-12-07T12:22:28.627515",
+      "timestamp_formatted": "2026-12-07 12:22:28",
+      "saved_file": "omie_20261207_122228.json",
+      "file_size": 18447,
+      "summary": "Descarga exitosa de OMIE marginal para la fecha 20261207 (96 horas)",
       "error": null
     }
   },
@@ -30,10 +30,10 @@
     "last_run": {
       "status": "SUCCESS",
       "http_code": 200,
-      "timestamp": "2026-11-26T17:58:45.582919",
-      "timestamp_formatted": "2026-11-26 17:58:45",
-      "saved_file": "ree_esios_20261126_175845.json",
-      "file_size": 383009,
+      "timestamp": "2026-12-07T12:22:29.753539",
+      "timestamp_formatted": "2026-12-07 12:22:29",
+      "saved_file": "ree_esios_20261207_122229.json",
+      "file_size": 371317,
       "summary": "Descarga exitosa desde REE Apidatos (Prevista, Programada, Real, Programada total)",
       "error": null
     }

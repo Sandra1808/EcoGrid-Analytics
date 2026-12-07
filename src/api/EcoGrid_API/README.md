@@ -46,6 +46,7 @@ uvicorn src.main:app --host 127.0.0.1 --port 8000 --reload
 - Métricas básicas: `http://127.0.0.1:8000/api/metrics`
 - Fuentes: `http://127.0.0.1:8000/api/sources`
 - Tareas: `http://127.0.0.1:8000/api/scheduler/tasks`
+- Previsualización backfill: `http://127.0.0.1:8000/api/backfill/preview`
 
 Ejemplo PowerShell:
 
@@ -53,6 +54,28 @@ Ejemplo PowerShell:
 Invoke-RestMethod http://127.0.0.1:8000/health
 Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/sources/open_meteo/execute
 ```
+
+## Backfill histórico
+
+El botón **Obtener datos desde el último registro** del panel consulta, en modo solo lectura,
+la última marca temporal de REE, OMIE y Open-Meteo. Si alguna tabla está vacía, el panel pide
+una fecha inicial. La previsualización divide el rango en días y muestra peticiones, volumen
+estimado y límite antes de confirmar.
+
+Al confirmar, FastAPI procesa los días en secuencia, aplica una pausa entre peticiones y usa
+los `MERGE` idempotentes del repositorio Oracle. Los errores se registran por fuente y día y
+no impiden continuar con los demás tramos. El trabajo se consulta en
+`GET /api/backfill/jobs/{job_id}`. Oracle debe estar configurado y habilitado; la previsualización
+no escribe en la base de datos. Por defecto no se conservan los JSON intermedios.
+
+Variables opcionales en `.env`:
+
+- `BACKFILL_MAX_DAYS`: días máximos por fuente en una ejecución (1–60; predeterminado 30).
+- `BACKFILL_REQUEST_DELAY_SECONDS`: pausa entre peticiones (0–10 segundos; predeterminado 0.5).
+- `BACKFILL_SAVE_RAW`: conserva los JSON descargados en `data/raw/` (predeterminado `false`).
+
+Los endpoints de inicio y persistencia escriben en la Oracle configurada. No los ejecutes
+contra la base compartida sin autorización y verificación previa de rango.
 
 ## Coordinación
 

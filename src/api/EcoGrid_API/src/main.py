@@ -5,7 +5,7 @@ Expone la interfaz web Jinja2, endpoints REST de ingesta y módulo planificador 
 
 from pathlib import Path
 from typing import Optional, Dict, Any, List
-from fastapi import FastAPI, Request, HTTPException, Query
+from fastapi import FastAPI, Request, HTTPException, Query, BackgroundTasks
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -13,11 +13,14 @@ from pydantic import BaseModel
 import logging
 import os
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from threading import Lock
+from uuid import uuid4
 
 from src.config.settings import BASE_DIR, DATA_RAW_DIR, HOST, PORT, ESIOS_API_TOKEN
 from src.services.ingestion_service import IngestionService
 from src.services.scheduler_service import SchedulerService
+from src.services.backfill_service import BackfillService
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
@@ -64,6 +67,50 @@ class ToggleTaskRequest(BaseModel):
 
 class UpdateTaskRequest(BaseModel):
     interval_minutes: int
+
+class BackfillRequest(BaseModel):
+    start_date: Optional[date] = None
+    save_raw: Optional[bool] = None
+
+BACKFILL_JOBS: Dict[str, Dict[str, Any]] = {}
+BACKFILL_LOCK = Lock()
+ACTIVE_BACKFILL_JOB: Optional[str] = None
+
+
+def _run_backfill_job(job_id: str, start_date: Optional[date], save_raw: Optional[bool]) -> None:
+    """Ejecuta el backfill fuera de la petición HTTP y conserva su estado."""
+    global ACTIVE_BACKFILL_JOB
+    with BACKFILL_LOCK:
+        BACKFILL_JOBS[job_id]["status"] = "running"
+        BACKFILL_JOBS[job_id]["started_at"] = datetime.now(timezone.utc).isoformat()
+
+    def update_progress(progress: Dict[str, Any]) -> None:
+        with BACKFILL_LOCK:
+            BACKFILL_JOBS[job_id].update(progress)
+
+    try:
+        summary = BackfillService().run(
+            start_date=start_date,
+            save_raw=save_raw,
+            progress_callback=update_progress,
+        )
+        with BACKFILL_LOCK:
+            BACKFILL_JOBS[job_id].update(summary)
+            BACKFILL_JOBS[job_id]["status"] = summary["status"]
+    except Exception as exc:
+        logger.exception("Falló el trabajo de backfill %s", job_id)
+        with BACKFILL_LOCK:
+            BACKFILL_JOBS[job_id].update(
+                {
+                    "status": "failed",
+                    "error": str(exc)[:500],
+                }
+            )
+    finally:
+        with BACKFILL_LOCK:
+            if ACTIVE_BACKFILL_JOB == job_id:
+                ACTIVE_BACKFILL_JOB = None
+
 
 # Ciclo de vida del planificador en segundo plano
 @app.on_event("startup")
@@ -152,6 +199,68 @@ async def execute_active_sources():
         EXECUTION_METRICS["execution_failures"] += 1
         logger.exception("Error interno ejecutando las fuentes activas")
         raise HTTPException(status_code=500, detail="No se pudo completar la ingesta activa")
+
+@app.get("/api/backfill/preview")
+async def preview_backfill(
+    desde: Optional[date] = Query(None),
+    save_raw: Optional[bool] = Query(None),
+):
+    """Previsualiza rangos y estimaciones; solo consulta Oracle."""
+    try:
+        return BackfillService().preview(start_date=desde, save_raw=save_raw)
+    except Exception:
+        logger.exception("No se pudo previsualizar el backfill")
+        raise HTTPException(status_code=503, detail="No se pudo consultar el estado de Oracle")
+
+@app.post("/api/backfill", status_code=202)
+async def start_backfill(payload: BackfillRequest, background_tasks: BackgroundTasks):
+    """Valida la previsualización y programa un único backfill secuencial."""
+    global ACTIVE_BACKFILL_JOB
+    service = BackfillService()
+    try:
+        preview = service.preview(
+            start_date=payload.start_date,
+            save_raw=payload.save_raw,
+        )
+    except Exception:
+        logger.exception("No se pudo validar el backfill")
+        raise HTTPException(status_code=503, detail="No se pudo consultar el estado de Oracle")
+
+    if not preview.get("ready"):
+        raise HTTPException(status_code=422, detail=preview.get("message", "Backfill no disponible"))
+    if not preview.get("estimated_requests"):
+        raise HTTPException(status_code=409, detail="No hay días pendientes para descargar")
+
+    with BACKFILL_LOCK:
+        if ACTIVE_BACKFILL_JOB is not None:
+            raise HTTPException(status_code=409, detail="Ya hay un backfill en ejecución")
+        job_id = uuid4().hex
+        ACTIVE_BACKFILL_JOB = job_id
+        BACKFILL_JOBS[job_id] = {
+            "job_id": job_id,
+            "status": "queued",
+            "processed_chunks": 0,
+            "total_chunks": preview["estimated_requests"],
+            "current_source": None,
+            "current_date": None,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        background_tasks.add_task(
+            _run_backfill_job,
+            job_id,
+            payload.start_date,
+            payload.save_raw,
+        )
+    return {"job_id": job_id, "status": "queued", "total_chunks": preview["estimated_requests"]}
+
+@app.get("/api/backfill/jobs/{job_id}")
+async def get_backfill_job(job_id: str):
+    """Devuelve estado y resumen de un trabajo de backfill."""
+    with BACKFILL_LOCK:
+        job = BACKFILL_JOBS.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Trabajo de backfill no encontrado")
+        return dict(job)
 
 @app.get("/api/raw-files")
 async def list_raw_files():

@@ -18,20 +18,20 @@
     "error": null
   },
   "ree_demanda_tiempo_real": {
-    "timestamp": "2026-11-26 17:58:45",
-    "timestamp_iso": "2026-11-26T17:58:45.582919+01:00",
+    "timestamp": "2026-12-07 12:19:48",
+    "timestamp_iso": "2026-12-07T12:19:48.820279+01:00",
     "status": "SUCCESS",
     "http_code": 200,
-    "saved_file": "ree_esios_20261126_175845.json",
+    "saved_file": "ree_esios_20261207_121948.json",
     "summary": "Descarga exitosa desde REE Apidatos (Prevista, Programada, Real, Programada total)",
     "error": null
   },
   "daily_model_prediction": {
-    "timestamp": "2026-11-26 16:58:47",
-    "timestamp_iso": "2026-11-26T16:58:47.477341+00:00",
+    "timestamp": "2026-12-07 11:19:53",
+    "timestamp_iso": "2026-12-07T11:19:53.152030+00:00",
     "last_success_timestamp_iso": "2026-11-12T12:18:56.040794+00:00",
     "status": "ERROR",
     "summary": "No se pudo completar la predicción diaria.",
-    "error": "Falta SPRING_PREDICTIONS_API_KEY en el .env de EcoGrid_API."
+    "error": "HTTPConnectionPool(host='127.0.0.1', port=8080): Max retries exceeded with url: /api/demanda/historica?ccaaId=1&desde=2026-11-28T11%3A19%3A51.123137%2B00%3A00&hasta=2026-12-07T11%3A19%3A51.123137%2B00%3A00 (Caused by NewConnectionError(\"HTTPConnection(host='127.0.0.1', port=8080): Failed to establish a new connection: [WinError 10061] No se puede establecer una conexión ya que el equipo de destino denegó expresamente dicha conexión\"))"
   }
 }

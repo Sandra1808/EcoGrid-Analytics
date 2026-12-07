@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+import joblib
 import xgboost as xgb
 import numpy as np
 import pandas as pd
@@ -39,7 +40,7 @@ class DailyPredictionService:
         configured_path = Path(
             os.getenv(
                 "PREDICTION_MODEL_PATH",
-                r"models\modelo_xgboost_demanda.json",
+                r"models\modelo_xgboost_demanda_2026-11-30.joblib",
             )
         ).expanduser()
         self.model_path = (
@@ -50,15 +51,36 @@ class DailyPredictionService:
         self._model = None
 
     def _get_model(self):
-     if self._model is None:
-        if not self.model_path.is_file():
-            raise FileNotFoundError(
-                f"No se encuentra el modelo XGBoost: {self.model_path}"
-            )
+        if self._model is None:
+            if not self.model_path.is_file():
+                raise FileNotFoundError(
+                    f"No se encuentra el modelo configurado: {self.model_path}"
+                )
 
-        self._model = xgb.XGBRegressor()
-        self._model.load_model(str(self.model_path))
-        
+            suffix = self.model_path.suffix.lower()
+            if suffix == ".joblib":
+                model = joblib.load(self.model_path)
+            elif suffix == ".json":
+                model = xgb.XGBRegressor()
+                model.load_model(str(self.model_path))
+            else:
+                raise ValueError(
+                    "Formato de modelo no soportado; usa un archivo .json o .joblib."
+                )
+
+            if not callable(getattr(model, "predict", None)):
+                raise TypeError("El artefacto cargado no implementa predict().")
+
+            model_features = getattr(model, "feature_names_in_", None)
+            if model_features is None and hasattr(model, "get_booster"):
+                model_features = model.get_booster().feature_names
+            if model_features is not None and list(model_features) != FEATURES:
+                raise ValueError(
+                    "Las columnas del modelo no coinciden con el orden de features de la API."
+                )
+
+            self._model = model
+
         return self._model
 
     def _get_model_id(self) -> int:

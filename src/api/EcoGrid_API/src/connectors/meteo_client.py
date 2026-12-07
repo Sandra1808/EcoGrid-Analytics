@@ -4,6 +4,7 @@ Obtiene datos meteorológicos horarios para Madrid con variables eólicas, térm
 """
 
 from typing import Dict, Any, Optional
+from datetime import date
 import requests
 import json
 from src.config.settings import (
@@ -15,6 +16,10 @@ from src.config.settings import (
 
 class OpenMeteoClient:
     """Cliente HTTP para interactuar con la API pública de Open-Meteo."""
+
+    HISTORICAL_FORECAST_BASE_URL = (
+        "https://historical-forecast-api.open-meteo.com/v1/forecast"
+    )
 
     HOURLY_VARIABLES = [
         "temperature_2m",
@@ -103,4 +108,77 @@ class OpenMeteoClient:
                 "data": None,
                 "summary": "Error de conexión al conectar con Open-Meteo",
                 "error": str(e)
+            }
+
+    def fetch_historical_weather(
+        self,
+        start_date: date,
+        end_date: date,
+        latitude: float = OPEN_METEO_MADRID_LAT,
+        longitude: float = OPEN_METEO_MADRID_LON,
+        timezone: str = OPEN_METEO_TIMEZONE,
+        timeout: int = 15,
+    ) -> Dict[str, Any]:
+        """Obtiene un intervalo histórico con el formato de la Forecast API."""
+        if start_date > end_date:
+            raise ValueError("La fecha inicial no puede ser posterior a la fecha final.")
+
+        params = {
+            "latitude": latitude,
+            "longitude": longitude,
+            "hourly": self.HOURLY_VARIABLES,
+            "timezone": timezone,
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+        }
+        headers = {"User-Agent": "EcoGrid-Analytics/1.0 (DataIngestionBot)"}
+
+        try:
+            response = requests.get(
+                self.HISTORICAL_FORECAST_BASE_URL,
+                params=params,
+                headers=headers,
+                timeout=timeout,
+            )
+            raw_text = response.text
+            if response.status_code != 200:
+                return {
+                    "success": False,
+                    "status_code": response.status_code,
+                    "source_id": "open_meteo",
+                    "file_extension": "json",
+                    "raw_content": raw_text,
+                    "data": None,
+                    "summary": (
+                        "Respuesta inesperada de Open-Meteo Historical Forecast: "
+                        f"HTTP {response.status_code}"
+                    ),
+                    "error": raw_text[:300],
+                }
+
+            data = response.json()
+            hours_count = len(data.get("hourly", {}).get("time", []))
+            return {
+                "success": True,
+                "status_code": response.status_code,
+                "source_id": "open_meteo",
+                "file_extension": "json",
+                "raw_content": raw_text,
+                "data": data,
+                "summary": (
+                    f"Descarga histórica de Open-Meteo completada "
+                    f"({hours_count} registros horarios)"
+                ),
+                "error": None,
+            }
+        except requests.exceptions.RequestException as exc:
+            return {
+                "success": False,
+                "status_code": 0,
+                "source_id": "open_meteo",
+                "file_extension": "json",
+                "raw_content": "",
+                "data": None,
+                "summary": "Error de conexión con Open-Meteo Historical Forecast",
+                "error": str(exc),
             }

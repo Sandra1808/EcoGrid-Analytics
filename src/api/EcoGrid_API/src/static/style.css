@@ -1192,6 +1192,42 @@ input:checked + .slider:before {
   font-family: var(--font-mono);
 }
 
+.backfill-options {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 250px);
+  align-items: center;
+  gap: 0.65rem 1rem;
+  margin: 1rem 0;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.backfill-checkbox {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.backfill-report {
+  padding: 0.85rem;
+  border: 1px solid var(--border-default);
+  background: #070a10;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 34vh;
+  overflow-y: auto;
+}
+
+.callout-warning {
+  background: var(--status-warning-light);
+  border-color: var(--status-warning);
+}
+
 /* Callouts dentro del Modal de Guía */
 .guide-content {
   display: flex;
@@ -1527,6 +1563,20 @@ input:checked + .slider:before {
 
   .input-search {
     width: 100%;
+  }
+
+  .backfill-options {
+    grid-template-columns: 1fr;
+  }
+
+  .backfill-checkbox {
+    grid-column: auto;
+  }
+
+  .modal-footer {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.75rem;
   }
 
   .enterprise-nav-tabs {
