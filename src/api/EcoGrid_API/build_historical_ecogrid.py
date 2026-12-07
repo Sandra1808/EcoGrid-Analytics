@@ -3,11 +3,11 @@
 """
 Construye el dataset histórico de EcoGrid Analytics.
 
-Intervalo: [2023-11-08, 2026-11-29) en UTC.
+Intervalo: [2023-11-08, hoy) en UTC.
 Genera:
-  data/processed/training_dataset_2023-11-08_2026-11-29_V2.csv
-  data/processed/training_dataset_2023-11-08_2026-11-29_V2_demand_valid.csv
-  reports/historical_dataset_quality_2023-11-08_2026-11-29.json
+  data/processed/training_dataset_2023-11-08_<fecha_fin>.csv
+  data/processed/training_dataset_2023-11-08_<fecha_fin>_demand_valid.csv
+  reports/historical_dataset_quality_2023-11-08_<fecha_fin>.json
 
 No utiliza Oracle ni requiere token ESIOS.
 """
@@ -26,7 +26,7 @@ import pandas as pd
 import requests
 
 START = date(2023, 11, 8)
-END_EXCLUSIVE = date(2026, 11, 29)
+END_EXCLUSIVE = date.today()
 LATITUDE = 40.41
 LONGITUDE = -3.73
 REE_URL = "https://apidatos.ree.es/es/datos/demanda/demanda-tiempo-real"
@@ -263,9 +263,10 @@ def main() -> None:
     frame["hour"] = utc_times.hour
     frame = frame[FINAL_COLUMNS]
 
-    output = processed / "training_dataset_2023-11-08_2026-11-29_V2.csv"
-    valid_output = processed / "training_dataset_2023-11-08_2026-11-29_V2_demand_valid.csv"
-    quality_output = reports / "historical_dataset_quality_2023-11-08_2026-11-29.json"
+    suffix = f"{START.isoformat()}_{END_EXCLUSIVE.isoformat()}"
+    output = processed / f"training_dataset_{suffix}.csv"
+    valid_output = processed / f"training_dataset_{suffix}_demand_valid.csv"
+    quality_output = reports / f"historical_dataset_quality_{suffix}.json"
 
     frame.to_csv(output, index=False, encoding="utf-8")
     # Igual criterio que el dataset de entrenamiento: no exigir OMIE ni variables
