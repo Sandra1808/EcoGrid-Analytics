@@ -690,10 +690,10 @@
       <div class="modal-body">
         <div class="callout callout-warning">
           <h4>Persistencia en Oracle</h4>
-          <p>El proceso se ejecuta por días, de forma secuencial, con MERGE idempotente. El máximo configurable es 60 días por fuente y ejecución.</p>
+          <p>Se revisan huecos horarios locales (incluidos cambios de hora de 23/25 horas) y se descargan solo los días faltantes o incompletos. El proceso usa MERGE idempotente y limita cada lote a un máximo configurable de 60 días por fuente.</p>
         </div>
         <div class="backfill-options">
-          <label for="backfill-start-date">Fecha inicial (opcional si Oracle ya tiene registros)</label>
+          <label for="backfill-start-date">Revisar huecos desde esta fecha (opcional; por defecto, últimos 30 días)</label>
           <input id="backfill-start-date" class="input-search" type="date">
           <label class="backfill-checkbox">
             <input id="backfill-save-raw" type="checkbox">

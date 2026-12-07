@@ -58,9 +58,13 @@ Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/sources/open_meteo/exec
 ## Backfill histórico
 
 El botón **Obtener datos desde el último registro** del panel consulta, en modo solo lectura,
-la última marca temporal de REE, OMIE y Open-Meteo. Si alguna tabla está vacía, el panel pide
-una fecha inicial. La previsualización divide el rango en días y muestra peticiones, volumen
-estimado y límite antes de confirmar.
+la última marca temporal histórica (hasta hoy) y el conteo horario local de REE, OMIE y
+Open-Meteo. Detecta días vacíos o incompletos dentro de la ventana revisada, incluidos los
+días de 23/25 horas por cambios de horario, y propone únicamente esas fechas. De forma
+predeterminada revisa los últimos 30 días; se puede ampliar o acotar la ventana con la fecha
+inicial del panel. Si no hay días pendientes, muestra explícitamente que la fuente está al día.
+La previsualización detalla las fechas del lote, peticiones, volumen estimado y límite antes de
+confirmar.
 
 Al confirmar, FastAPI procesa los días en secuencia, aplica una pausa entre peticiones y usa
 los `MERGE` idempotentes del repositorio Oracle. Los errores se registran por fuente y día y
@@ -70,6 +74,8 @@ no escribe en la base de datos. Por defecto no se conservan los JSON intermedios
 
 Variables opcionales en `.env`:
 
+- `BACKFILL_LOOKBACK_DAYS`: días de inspección por defecto cuando no se especifica fecha inicial
+  (1–3650; predeterminado 30). La fecha inicial del panel reemplaza este inicio predeterminado.
 - `BACKFILL_MAX_DAYS`: días máximos por fuente en una ejecución (1–60; predeterminado 30).
 - `BACKFILL_REQUEST_DELAY_SECONDS`: pausa entre peticiones (0–10 segundos; predeterminado 0.5).
 - `BACKFILL_SAVE_RAW`: conserva los JSON descargados en `data/raw/` (predeterminado `false`).

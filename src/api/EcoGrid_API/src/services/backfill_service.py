@@ -32,12 +32,14 @@ LATEST_TIMESTAMP_SQL = {
         JOIN TiempoHorario t ON t.idTiempo = d.idTiempo
         JOIN ComunidadAutonoma c ON c.idCCAA = d.idCCAA
         WHERE c.codIne = :codine
+          AND t.fecha < :end_exclusive
     """,
     SOURCE_OMIE: """
         SELECT MAX(t.fecHora)
         FROM PreciosMercadoOmie p
         JOIN TiempoHorario t ON t.idTiempo = p.idTiempo
         WHERE p.tipMercado = 'diario'
+          AND t.fecha < :end_exclusive
     """,
     SOURCE_OPEN_METEO: """
         SELECT MAX(t.fecHora)
@@ -45,6 +47,38 @@ LATEST_TIMESTAMP_SQL = {
         JOIN TiempoHorario t ON t.idTiempo = m.idTiempo
         JOIN ComunidadAutonoma c ON c.idCCAA = m.idCCAA
         WHERE c.codIne = :codine
+          AND t.fecha < :end_exclusive
+    """,
+}
+DAILY_COUNTS_SQL = {
+    SOURCE_REE: """
+        SELECT TRUNC(t.fecha), COUNT(*)
+        FROM DemandaGeneracionREE d
+        JOIN TiempoHorario t ON t.idTiempo = d.idTiempo
+        JOIN ComunidadAutonoma c ON c.idCCAA = d.idCCAA
+        WHERE c.codIne = :codine
+          AND t.fecha >= :start_date
+          AND t.fecha < :end_exclusive
+        GROUP BY TRUNC(t.fecha)
+    """,
+    SOURCE_OMIE: """
+        SELECT TRUNC(t.fecha), COUNT(*)
+        FROM PreciosMercadoOmie p
+        JOIN TiempoHorario t ON t.idTiempo = p.idTiempo
+        WHERE p.tipMercado = 'diario'
+          AND t.fecha >= :start_date
+          AND t.fecha < :end_exclusive
+        GROUP BY TRUNC(t.fecha)
+    """,
+    SOURCE_OPEN_METEO: """
+        SELECT TRUNC(t.fecha), COUNT(*)
+        FROM Meteorologia m
+        JOIN TiempoHorario t ON t.idTiempo = m.idTiempo
+        JOIN ComunidadAutonoma c ON c.idCCAA = m.idCCAA
+        WHERE c.codIne = :codine
+          AND t.fecha >= :start_date
+          AND t.fecha < :end_exclusive
+        GROUP BY TRUNC(t.fecha)
     """,
 }
 FALLBACK_BYTES_PER_REQUEST = {
@@ -53,6 +87,7 @@ FALLBACK_BYTES_PER_REQUEST = {
     SOURCE_OPEN_METEO: 40_000,
 }
 MAX_ALLOWED_DAYS = 60
+MAX_LOOKBACK_DAYS = 3650
 
 
 class BackfillNotReady(RuntimeError):
@@ -113,8 +148,37 @@ def _iso_timestamp(value: Any) -> Optional[str]:
     return value.isoformat() if hasattr(value, "isoformat") else str(value)
 
 
-def get_latest_timestamps(config: OracleConfig) -> Dict[str, Optional[datetime]]:
-    """Lee las máximas fechas almacenadas; ejecuta únicamente consultas SELECT."""
+def _query_binds(
+    source: str,
+    config: OracleConfig,
+    start_date: date,
+    end_date: date,
+) -> Dict[str, Any]:
+    binds: Dict[str, Any] = {
+        "start_date": datetime.combine(start_date, time.min),
+        "end_exclusive": datetime.combine(end_date + timedelta(days=1), time.min),
+    }
+    if source == SOURCE_REE:
+        binds["codine"] = config.nacional_ccaa_codine
+    elif source == SOURCE_OPEN_METEO:
+        binds["codine"] = config.meteo_ccaa_codine
+    return binds
+
+
+def _oracle_day(value: Any) -> date:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    raise TypeError("Oracle devolvió un tipo inesperado para la fecha diaria.")
+
+
+def get_backfill_state(
+    config: OracleConfig,
+    start_date: date,
+    end_date: date,
+) -> Dict[str, Any]:
+    """Lee máximos históricos y conteos diarios; ejecuta únicamente SELECT."""
     issue = config.readiness_issue()
     if issue is not None:
         raise BackfillNotReady(f"Oracle no está listo para backfill: {issue}")
@@ -123,23 +187,25 @@ def get_latest_timestamps(config: OracleConfig) -> Dict[str, Optional[datetime]]
     try:
         verify_schema(connection, config)
         latest: Dict[str, Optional[datetime]] = {}
+        daily_counts: Dict[str, Dict[date, int]] = {}
         with connection.cursor() as cursor:
             for source in SOURCE_ORDER:
-                if source == SOURCE_REE:
-                    cursor.execute(
-                        LATEST_TIMESTAMP_SQL[source],
-                        {"codine": config.nacional_ccaa_codine},
-                    )
-                elif source == SOURCE_OPEN_METEO:
-                    cursor.execute(
-                        LATEST_TIMESTAMP_SQL[source],
-                        {"codine": config.meteo_ccaa_codine},
-                    )
-                else:
-                    cursor.execute(LATEST_TIMESTAMP_SQL[source])
+                binds = _query_binds(source, config, start_date, end_date)
+                latest_binds = {
+                    name: value for name, value in binds.items() if name != "start_date"
+                }
+                cursor.execute(LATEST_TIMESTAMP_SQL[source], latest_binds)
                 row = cursor.fetchone()
                 latest[source] = row[0] if row else None
-        return latest
+                cursor.execute(DAILY_COUNTS_SQL[source], binds)
+                daily_counts[source] = {
+                    _oracle_day(day): int(count)
+                    for day, count in cursor.fetchall()
+                }
+        return {
+            "latest_by_source": latest,
+            "daily_counts_by_source": daily_counts,
+        }
     finally:
         connection.close()
 
@@ -156,81 +222,149 @@ def _estimate_request_bytes(raw_dir: Path, source: str) -> int:
     return max(1, int(sum(sizes) / len(sizes)))
 
 
+def _expected_hours(
+    target_date: date,
+    calendar_tz: Any,
+    end_date: date,
+    now: Optional[datetime],
+) -> int:
+    start_local = datetime.combine(target_date, time.min, tzinfo=calendar_tz)
+    next_local = datetime.combine(target_date + timedelta(days=1), time.min, tzinfo=calendar_tz)
+    day_hours = int(
+        (next_local.astimezone(timezone.utc) - start_local.astimezone(timezone.utc))
+        .total_seconds()
+        // 3600
+    )
+    if target_date != end_date or now is None:
+        return day_hours
+
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=calendar_tz)
+    closed_hour = now.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    elapsed = int(
+        (closed_hour - start_local.astimezone(timezone.utc)).total_seconds() // 3600
+    )
+    return max(0, min(day_hours, elapsed))
+
+
 def build_backfill_plan(
     latest_by_source: Dict[str, Optional[datetime]],
+    daily_counts_by_source: Dict[str, Dict[date, int]],
     start_date: Optional[date],
     end_date: date,
     calendar_tz: Any,
     max_days: int,
+    lookback_days: int,
     raw_dir: Path,
     save_raw: bool,
+    now: Optional[datetime] = None,
 ) -> Dict[str, Any]:
-    """Calcula ventanas diarias inclusivas y estimaciones sin efectuar descargas."""
+    """Detecta días faltantes/incompletos y estima la descarga sin ejecutarla."""
     sources: Dict[str, Any] = {}
     total_requests = 0
     total_download_bytes = 0
     total_files = 0
-    any_requires_date = False
-    any_exceeds_limit = False
+    inspection_start = start_date or (end_date - timedelta(days=lookback_days - 1))
+    invalid_start_date = inspection_start > end_date
 
     for source in SOURCE_ORDER:
         last_saved = latest_by_source.get(source)
-        resolved_start = start_date or _as_local_date(last_saved, calendar_tz)
-        needs_start_date = resolved_start is None
-        if needs_start_date:
-            any_requires_date = True
-        days = (
-            max(0, (end_date - resolved_start).days + 1)
-            if resolved_start is not None
-            else 0
-        )
-        exceeds_limit = days > max_days
-        any_exceeds_limit = any_exceeds_limit or exceeds_limit
-        requests = days
+        last_saved_day = _as_local_date(last_saved, calendar_tz)
+        if last_saved_day is not None and last_saved_day > end_date:
+            last_saved = None
+        missing_days = []
+        if not invalid_start_date:
+            source_counts = daily_counts_by_source.get(source, {})
+            target_date = inspection_start
+            while target_date <= end_date:
+                actual_hours = int(source_counts.get(target_date, 0))
+                expected_hours = _expected_hours(
+                    target_date,
+                    calendar_tz,
+                    end_date,
+                    now,
+                )
+                if actual_hours < expected_hours:
+                    missing_days.append(
+                        {
+                            "date": target_date.isoformat(),
+                            "actual_hours": actual_hours,
+                            "expected_hours": expected_hours,
+                        }
+                    )
+                target_date += timedelta(days=1)
+
+        pending_dates = [item["date"] for item in missing_days]
+        scheduled_dates = pending_dates[:max_days]
+        remaining_count = max(0, len(pending_dates) - len(scheduled_dates))
+        requests = len(scheduled_dates)
         average_bytes = _estimate_request_bytes(raw_dir, source)
         download_bytes = requests * average_bytes
         file_count = requests if save_raw else 0
         total_requests += requests
         total_download_bytes += download_bytes
         total_files += file_count
+        if pending_dates:
+            status_message = (
+                f"{len(pending_dates)} día(s) faltante(s)/incompleto(s); "
+                f"{len(scheduled_dates)} en este lote."
+            )
+        else:
+            status_message = "Sin días pendientes (al día hasta hoy)."
 
         sources[source] = {
             "name": SOURCE_NAMES[source],
             "last_saved_at": _iso_timestamp(last_saved),
-            "start_date": resolved_start.isoformat() if resolved_start else None,
-            "end_date": end_date.isoformat(),
-            "days": days,
+            "inspection_start_date": (
+                inspection_start.isoformat() if not invalid_start_date else None
+            ),
+            "inspection_end_date": end_date.isoformat(),
+            "start_date": scheduled_dates[0] if scheduled_dates else None,
+            "end_date": scheduled_dates[-1] if scheduled_dates else None,
+            "days": len(scheduled_dates),
+            "missing_days": missing_days,
+            "missing_dates": pending_dates,
+            "scheduled_dates": scheduled_dates,
+            "missing_days_count": len(pending_dates),
+            "remaining_days_count": remaining_count,
             "estimated_requests": requests,
             "estimated_files": file_count,
             "estimated_download_bytes": download_bytes,
             "estimated_average_bytes_per_request": average_bytes,
-            "needs_start_date": needs_start_date,
-            "exceeds_limit": exceeds_limit,
-            "up_to_date": resolved_start is not None and days == 0,
+            "needs_start_date": False,
+            "exceeds_limit": remaining_count > 0,
+            "up_to_date": not pending_dates,
+            "status_message": status_message,
         }
 
     delay = _request_delay()
     estimated_duration_seconds = total_requests * (5.0 + delay)
-    ready = not any_requires_date and not any_exceeds_limit
-    if total_requests == 0 and ready:
-        message = "No hay días pendientes para descargar."
-    elif any_requires_date:
-        message = "Indica una fecha inicial para cada fuente que aún no tiene registros."
-    elif any_exceeds_limit:
-        message = (
-            f"El intervalo supera el máximo de {max_days} días por ejecución. "
-            "Acota la fecha inicial."
-        )
+    ready = not invalid_start_date
+    remaining_total = sum(
+        item["remaining_days_count"] for item in sources.values()
+    )
+    if invalid_start_date:
+        message = "La fecha inicial no puede ser posterior a hoy."
+    elif total_requests == 0:
+        message = "No se detectaron días faltantes o incompletos en la ventana revisada."
     else:
-        message = "Previsualización lista."
+        message = (
+            f"Previsualización lista: {total_requests} tramo(s) programado(s) "
+            f"en una ventana de {inspection_start.isoformat()} a {end_date.isoformat()}."
+        )
 
     return {
         "ready": ready,
         "message": message,
         "calendar_timezone": getattr(calendar_tz, "key", str(calendar_tz)),
         "start_date_override": start_date.isoformat() if start_date else None,
+        "inspection_start_date": (
+            inspection_start.isoformat() if not invalid_start_date else None
+        ),
         "end_date": end_date.isoformat(),
         "max_days": max_days,
+        "lookback_days": lookback_days,
+        "remaining_days_count": remaining_total,
         "save_raw": save_raw,
         "sources": sources,
         "estimated_requests": total_requests,
@@ -239,8 +373,9 @@ def build_backfill_plan(
         "estimated_download_kb": round(total_download_bytes / 1024, 1),
         "estimated_duration_seconds": round(estimated_duration_seconds, 1),
         "warning": (
-            f"El límite es {max_days} días por fuente y ejecución."
-            if any_exceeds_limit
+            f"Se alcanzó el límite de {max_days} días por fuente en este lote; "
+            f"quedan {remaining_total} día(s) para ejecuciones posteriores."
+            if remaining_total
             else None
         ),
     }
@@ -253,21 +388,25 @@ class BackfillService:
         self,
         config: Optional[OracleConfig] = None,
         raw_dir: Path = DATA_RAW_DIR,
-        latest_provider: Optional[Callable[[OracleConfig], Dict[str, Optional[datetime]]]] = None,
+        state_provider: Optional[
+            Callable[[OracleConfig, date, date], Dict[str, Any]]
+        ] = None,
         persist_fn: Optional[Callable[..., Any]] = None,
         client_factory: Optional[Callable[[], Dict[str, Any]]] = None,
         sleep_fn: Callable[[float], None] = time_module.sleep,
         today_fn: Optional[Callable[[Any], date]] = None,
+        now_fn: Optional[Callable[[Any], datetime]] = None,
     ):
         self.config = config
         self.raw_dir = Path(raw_dir)
-        self.latest_provider = latest_provider or get_latest_timestamps
+        self.state_provider = state_provider or get_backfill_state
         self.persist_fn = persist_fn or persist_to_oracle
         self.client_factory = client_factory or self._default_clients
         self.sleep_fn = sleep_fn
         self.today_fn = today_fn or (
             lambda tz: datetime.now(timezone.utc).astimezone(tz).date()
         )
+        self.now_fn = now_fn or (lambda tz: datetime.now(tz))
 
     @staticmethod
     def _default_clients() -> Dict[str, Any]:
@@ -277,11 +416,48 @@ class BackfillService:
             SOURCE_OPEN_METEO: OpenMeteoClient(),
         }
 
-    def _options(self, save_raw: Optional[bool]) -> tuple[int, float, bool]:
+    def _options(self, save_raw: Optional[bool]) -> tuple[int, float, bool, int]:
         max_days = _positive_int("BACKFILL_MAX_DAYS", 30, MAX_ALLOWED_DAYS)
+        lookback_days = _positive_int(
+            "BACKFILL_LOOKBACK_DAYS",
+            30,
+            MAX_LOOKBACK_DAYS,
+        )
         delay = _request_delay()
         raw_setting = _parse_bool("BACKFILL_SAVE_RAW", False)
-        return max_days, delay, raw_setting if save_raw is None else save_raw
+        return (
+            max_days,
+            delay,
+            raw_setting if save_raw is None else save_raw,
+            lookback_days,
+        )
+
+    def _build_plan(
+        self,
+        config: OracleConfig,
+        start_date: Optional[date],
+        end_date: date,
+        max_days: int,
+        lookback_days: int,
+        save_raw: bool,
+    ) -> Dict[str, Any]:
+        inspection_start = start_date or (end_date - timedelta(days=lookback_days - 1))
+        state = self.state_provider(config, inspection_start, end_date)
+        current_time = self.now_fn(config.calendar_tz)
+        if current_time.date() != end_date:
+            current_time = None
+        return build_backfill_plan(
+            latest_by_source=state["latest_by_source"],
+            daily_counts_by_source=state["daily_counts_by_source"],
+            start_date=start_date,
+            end_date=end_date,
+            calendar_tz=config.calendar_tz,
+            max_days=max_days,
+            lookback_days=lookback_days,
+            raw_dir=self.raw_dir,
+            save_raw=save_raw,
+            now=current_time,
+        )
 
     def preview(
         self,
@@ -298,16 +474,14 @@ class BackfillService:
                 "sources": {},
             }
 
-        max_days, _, keep_raw = self._options(save_raw)
-        latest = self.latest_provider(config)
-        plan = build_backfill_plan(
-            latest_by_source=latest,
-            start_date=start_date,
-            end_date=self.today_fn(config.calendar_tz),
-            calendar_tz=config.calendar_tz,
-            max_days=max_days,
-            raw_dir=self.raw_dir,
-            save_raw=keep_raw,
+        max_days, _, keep_raw, lookback_days = self._options(save_raw)
+        plan = self._build_plan(
+            config,
+            start_date,
+            self.today_fn(config.calendar_tz),
+            max_days,
+            lookback_days,
+            keep_raw,
         )
         plan["oracle_enabled"] = True
         return plan
@@ -324,16 +498,14 @@ class BackfillService:
         if issue is not None:
             raise BackfillNotReady(f"Oracle no está listo para backfill: {issue}")
 
-        max_days, delay, keep_raw = self._options(save_raw)
-        latest = self.latest_provider(config)
-        plan = build_backfill_plan(
-            latest_by_source=latest,
-            start_date=start_date,
-            end_date=self.today_fn(config.calendar_tz),
-            calendar_tz=config.calendar_tz,
-            max_days=max_days,
-            raw_dir=self.raw_dir,
-            save_raw=keep_raw,
+        max_days, delay, keep_raw, lookback_days = self._options(save_raw)
+        plan = self._build_plan(
+            config,
+            start_date,
+            self.today_fn(config.calendar_tz),
+            max_days,
+            lookback_days,
+            keep_raw,
         )
         if not plan["ready"]:
             raise ValueError(plan["message"])
@@ -371,9 +543,8 @@ class BackfillService:
             nonlocal processed
             for source in SOURCE_ORDER:
                 source_plan = plan["sources"][source]
-                first_day = date.fromisoformat(source_plan["start_date"])
-                for offset in range(source_plan["days"]):
-                    chunk_date = first_day + timedelta(days=offset)
+                for date_value in source_plan["scheduled_dates"]:
+                    chunk_date = date.fromisoformat(date_value)
                     report_progress(source, chunk_date)
                     try:
                         result = self._fetch_chunk(clients[source], source, chunk_date)

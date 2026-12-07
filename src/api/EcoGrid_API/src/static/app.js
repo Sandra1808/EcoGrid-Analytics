@@ -712,7 +712,7 @@ async function refreshBackfillPreview(includeSaveRaw) {
   if (!report || !confirmButton || !startInput || !saveRawInput) return;
 
   confirmButton.disabled = true;
-  report.textContent = 'Consultando el último registro de cada fuente...';
+  report.textContent = 'Consultando los días faltantes de cada fuente...';
   const params = new URLSearchParams();
   if (startInput.value) params.set('desde', startInput.value);
   if (includeSaveRaw) params.set('save_raw', String(saveRawInput.checked));
@@ -738,13 +738,19 @@ function renderBackfillPreview(data) {
   const report = document.getElementById('backfill-preview');
   if (!report) return;
   const sourceLines = Object.values(data.sources || {}).map((source) => {
-    const lastSaved = source.last_saved_at || 'Sin registros previos';
-    const start = source.start_date || 'Debe seleccionarse manualmente';
+    const lastSaved = source.last_saved_at || 'Sin registros históricos hasta hoy';
+    const scheduledDates = source.scheduled_dates || [];
+    const inspectionRange = source.inspection_start_date
+      ? `${source.inspection_start_date} -> ${source.inspection_end_date}`
+      : 'sin ventana válida';
     return [
       `${source.name}:`,
-      `  Último registro: ${lastSaved}${source.last_saved_at ? ' UTC' : ''}`,
-      `  Rango: ${start} -> ${source.end_date}`,
+      `  Último registro histórico (≤ hoy): ${lastSaved}${source.last_saved_at ? ' UTC' : ''}`,
+      `  Ventana revisada: ${inspectionRange}`,
+      `  Estado: ${source.status_message}`,
       `  Tramos/peticiones: ${source.estimated_requests}`,
+      `  Fechas de este lote: ${scheduledDates.length ? scheduledDates.join(', ') : 'ninguna'}`,
+      `  Fechas pendientes para próximos lotes: ${source.remaining_days_count || 0}`,
       `  Volumen estimado: ${formatBackfillBytes(source.estimated_download_bytes)}`,
       `  JSON locales estimados: ${source.estimated_files}`
     ].join('\n');
@@ -756,7 +762,7 @@ function renderBackfillPreview(data) {
   report.textContent = [
     data.message || '',
     ...sourceLines,
-    `TOTAL: ${data.estimated_requests || 0} peticiones, ${data.estimated_files || 0} archivos JSON`,
+    `TOTAL: ${data.estimated_requests || 0} tramos/peticiones, ${data.estimated_files || 0} archivos JSON`,
     `Descarga estimada: ${formatBackfillBytes(data.estimated_download_bytes || 0)}; duración: ${durationLabel}`,
     `Zona de calendario para calcular las fechas: ${data.calendar_timezone || 'configurada en CALENDAR_TZ'}`,
     data.warning || ''

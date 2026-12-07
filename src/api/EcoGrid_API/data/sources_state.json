@@ -30,10 +30,10 @@
     "last_run": {
       "status": "SUCCESS",
       "http_code": 200,
-      "timestamp": "2026-12-07T12:22:29.753539",
-      "timestamp_formatted": "2026-12-07 12:22:29",
-      "saved_file": "ree_esios_20261207_122229.json",
-      "file_size": 371317,
+      "timestamp": "2026-12-07T12:55:54.285542",
+      "timestamp_formatted": "2026-12-07 12:55:54",
+      "saved_file": "ree_esios_20261207_125554.json",
+      "file_size": 372363,
       "summary": "Descarga exitosa desde REE Apidatos (Prevista, Programada, Real, Programada total)",
       "error": null
     }
