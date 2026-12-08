@@ -174,8 +174,40 @@
                 <h2><i data-lucide="users" style="width: 20px; height: 20px;"></i> Directorio de Personal Registrado</h2>
             </div>
 
-            <p class="admin-note">Directorio de solo lectura. El administrador se crea directamente en la base de datos.</p>
+<p class="admin-note">
+    Alta de cuentas de prueba. El administrador se crea directamente en la base de datos.
+</p>
 
+<form id="crearUsuarioForm">
+    <label>
+        Nombre
+        <input name="nombre" type="text" maxlength="100" required>
+    </label>
+
+    <label>
+        Email
+        <input name="email" type="email" maxlength="150" required>
+    </label>
+
+    <label>
+        Rol
+        <select name="rol" required>
+            <option value="ANALISTA">Analista</option>
+            <option value="GESTOR">Gestor</option>
+        </select>
+    </label>
+
+    <label>
+        Contraseña inicial
+        <input name="password" type="password"
+               minlength="12" maxlength="72"
+               autocomplete="new-password" required>
+    </label>
+
+    <button type="submit">Crear usuario de prueba</button>
+</form>
+
+<p id="crearUsuarioResultado" role="status"></p>
             <!-- TABLA DE REGISTROS -->
             <div class="table-responsive" style="margin-top: 1rem;">
                 <table>

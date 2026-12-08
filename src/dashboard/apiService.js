@@ -1,8 +1,29 @@
 const API_BASE_URL = 'http://localhost:8080/api';
 
+async function fetchConCsrf(url, options = {}) {
+    const csrfResponse = await fetch(`${API_BASE_URL}/auth/csrf`, {
+        credentials: 'include',
+        cache: 'no-store'
+    });
+
+    if (!csrfResponse.ok) {
+        throw new Error(`No se pudo obtener el token CSRF: ${csrfResponse.status}`);
+    }
+
+    const csrf = await csrfResponse.json();
+    const headers = new Headers(options.headers || {});
+    headers.set(csrf.headerName, csrf.token);
+
+    return fetch(url, {
+        ...options,
+        credentials: 'include',
+        headers
+    });
+}
+
 export const apiService = {
     async login(email, password) {
-        const response = await fetch(`${API_BASE_URL}/auth/login`, {
+        const response = await fetchConCsrf(`${API_BASE_URL}/auth/login`, {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
@@ -19,7 +40,7 @@ export const apiService = {
     },
 
     async getCurrentUser() {
-        const response = await fetch(`${API_BASE_URL}/auth/me`, {
+        const response = await fetchConCsrf(`${API_BASE_URL}/auth/me`, {
             credentials: 'include'
         });
 
@@ -44,7 +65,7 @@ export const apiService = {
     },
 
     async logout() {
-        const response = await fetch(`${API_BASE_URL}/auth/logout`, {
+        const response = await fetchConCsrf(`${API_BASE_URL}/auth/logout`, {
             method: 'POST',
             credentials: 'include'
         });
@@ -166,7 +187,7 @@ export const apiService = {
      * Re-ejecuta el modelo de predicción de IA.
      */
     async triggerPrediction() {
-        const response = await fetch(`${API_BASE_URL}/prediction/run`, {
+        const response = await fetchConCsrf(`${API_BASE_URL}/prediction/run`, {
             method: 'POST',
             credentials: 'include'
         });
@@ -196,7 +217,7 @@ export const apiService = {
     },
 
     async createUser(userData) {
-        const response = await fetch(`${API_BASE_URL}/users`, {
+        const response = await fetchConCsrf(`${API_BASE_URL}/users`, {
             method: 'POST',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
@@ -212,7 +233,7 @@ export const apiService = {
     },
 
     async updateUser(id, userData) {
-        const response = await fetch(`${API_BASE_URL}/users/${id}`, {
+        const response = await fetchConCsrf(`${API_BASE_URL}/users/${id}`, {
             method: 'PUT',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
@@ -228,7 +249,7 @@ export const apiService = {
     },
 
     async deleteUser(id) {
-        const response = await fetch(`${API_BASE_URL}/users/${id}`, {
+        const response = await fetchConCsrf(`${API_BASE_URL}/users/${id}`, {
             method: 'DELETE',
             credentials: 'include'
         });

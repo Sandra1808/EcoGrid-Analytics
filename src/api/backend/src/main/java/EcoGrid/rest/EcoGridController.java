@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,6 +40,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.security.web.csrf.CsrfToken;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -245,6 +247,19 @@ public class EcoGridController {
         return usuariosService.listar();
     }
 
+    @PostMapping("/api/users")
+    public ResponseEntity<UsuarioResponse> crearUsuario(
+            @Valid @RequestBody CrearUsuarioRequest request) {
+
+        UsuarioResponse usuario = usuariosService.crear(
+                request.nombre(),
+                request.email(),
+                request.rol(),
+                request.password());
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(usuario);
+    }
+    
     @GetMapping("/api/scheduler/tasks")
     public List<SchedulerTaskDto> listarTareasProgramadas() {
         return List.of();
@@ -256,6 +271,15 @@ public class EcoGridController {
             @Valid @RequestBody PrediccionLoteDto request) {
         validarApiKey(apiKey);
         return Map.of("guardadas", prediccionesService.guardarLote(request));
+    }
+
+    @GetMapping("/api/auth/csrf")
+    public ResponseEntity<Map<String, String>> csrf(CsrfToken token) {
+        return ResponseEntity.ok()
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(Map.of(
+                        "headerName", token.getHeaderName(),
+                        "token", token.getToken()));
     }
 
     @GetMapping("/api/predicciones/nacional")
@@ -315,6 +339,12 @@ public class EcoGridController {
     public record LoginRequest(
             @NotBlank @Email String email,
             @NotBlank String password) {
+    }
+    public record CrearUsuarioRequest(
+            @NotBlank @Size(max = 100) String nombre,
+            @NotBlank @Email @Size(max = 150) String email,
+            @NotBlank String rol,
+            @NotBlank @Size(min = 12, max = 72) String password) {
     }
 
     public record AuthResponse(
