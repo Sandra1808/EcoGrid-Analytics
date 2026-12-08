@@ -18,11 +18,11 @@
     "error": null
   },
   "ree_demanda_tiempo_real": {
-    "timestamp": "2026-12-08 12:41:50",
-    "timestamp_iso": "2026-12-08T12:41:50.079879+01:00",
+    "timestamp": "2026-12-08 21:14:59",
+    "timestamp_iso": "2026-12-08T21:14:59.964152+01:00",
     "status": "SUCCESS",
     "http_code": 200,
-    "saved_file": "ree_esios_20261208_124150.json",
+    "saved_file": "ree_esios_20261208_211459.json",
     "summary": "Descarga exitosa desde REE Apidatos (Prevista, Programada, Real, Programada total)",
     "error": null
   },

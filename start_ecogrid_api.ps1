@@ -28,20 +28,23 @@ if ($RecreateVenv -and (Test-Path $venvDir)) {
 }
 
 if (-not (Test-Path $venvPython)) {
+    if (Test-Path $venvDir) {
+        throw "Existe .venv, pero falta su python.exe. Revisalo antes de continuar."
+    }
+
     Write-Host "Creando entorno virtual (.venv)..." -ForegroundColor Cyan
     python -m venv .venv
-}
 
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+    if ($LASTEXITCODE -ne 0) {
+        throw "No se pudo crear el entorno virtual."
+    }
 
-if (Test-Path $activateScript) {
-    . $activateScript
-}
-
-if ($RecreateVenv -or -not (Test-Path $venvPython)) {
-    Write-Host "Actualizando pip e instalando requirements.txt..." -ForegroundColor Cyan
-    & $venvPython -m pip install --upgrade pip
+    Write-Host "Instalando dependencias..." -ForegroundColor Cyan
     & $venvPython -m pip install -r .\requirements.txt
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "No se pudieron instalar las dependencias."
+    }
 }
 
 Write-Host "Levantando Uvicorn (EcoGrid_API) en http://127.0.0.1:8000 ..." -ForegroundColor Green
