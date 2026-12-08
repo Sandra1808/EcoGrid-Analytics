@@ -18,20 +18,20 @@
     "error": null
   },
   "ree_demanda_tiempo_real": {
-    "timestamp": "2026-12-07 12:55:54",
-    "timestamp_iso": "2026-12-07T12:55:54.285542+01:00",
+    "timestamp": "2026-12-08 12:41:50",
+    "timestamp_iso": "2026-12-08T12:41:50.079879+01:00",
     "status": "SUCCESS",
     "http_code": 200,
-    "saved_file": "ree_esios_20261207_125554.json",
+    "saved_file": "ree_esios_20261208_124150.json",
     "summary": "Descarga exitosa desde REE Apidatos (Prevista, Programada, Real, Programada total)",
     "error": null
   },
   "daily_model_prediction": {
-    "timestamp": "2026-12-07 11:55:57",
-    "timestamp_iso": "2026-12-07T11:55:57.359586+00:00",
-    "last_success_timestamp_iso": "2026-11-12T12:18:56.040794+00:00",
-    "status": "ERROR",
-    "summary": "No se pudo completar la predicción diaria.",
-    "error": "HTTPConnectionPool(host='127.0.0.1', port=8080): Max retries exceeded with url: /api/demanda/historica?ccaaId=1&desde=2026-11-28T11%3A55%3A55.327787%2B00%3A00&hasta=2026-12-07T11%3A55%3A55.327787%2B00%3A00 (Caused by NewConnectionError(\"HTTPConnection(host='127.0.0.1', port=8080): Failed to establish a new connection: [WinError 10061] No se puede establecer una conexión ya que el equipo de destino denegó expresamente dicha conexión\"))"
+    "timestamp": "2026-12-08 11:25:24",
+    "timestamp_iso": "2026-12-08T11:25:24.520805+00:00",
+    "last_success_timestamp_iso": "2026-12-08T11:25:24.520805+00:00",
+    "status": "SUCCESS",
+    "summary": "Lote guardado: 24 predicciones.",
+    "error": null
   }
 }

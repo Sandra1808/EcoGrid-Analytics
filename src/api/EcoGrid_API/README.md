@@ -86,9 +86,17 @@ contra la base compartida sin autorización y verificación previa de rango.
 ## Coordinación
 
 - FastAPI usa el puerto 8000 y gestiona conectores, JSON bruto, scheduler y modelo XGBoost.
-- Spring Boot usa el puerto 8080 y expone demanda histórica y recepción de predicciones.
+- Spring Boot usa el puerto 8080 (`SPRING_PORT` en `.env`) y expone demanda histórica y recepción de predicciones.
 - Oracle persiste datos fuente y predicciones; el wallet nunca debe copiarse al repositorio.
 - El modelo consulta `GET /api/demanda/historica`, genera 24 horas y envía el lote a `POST /api/predicciones/lote` con `X-API-Key`.
+
+Arranque de Spring Boot desde PowerShell usando `src\api\EcoGrid_API\.env` (sin modificar `src\api\backend`):
+
+```powershell
+# Desde src\api\EcoGrid_API:
+.\scripts\start_spring_boot.ps1 -DryRun   # Valida variables requeridas sin imprimir secretos
+.\scripts\start_spring_boot.ps1           # Carga .env (mapeando SPRING_PORT -> PORT) y ejecuta .\mvnw.cmd spring-boot:run
+```
 
 Comandos Oracle seguros:
 
