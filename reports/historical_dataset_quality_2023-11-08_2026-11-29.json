@@ -60,7 +60,12 @@
   },
   "demand_valid_rows": 26767,
   "ree_failures": [],
-  "omie_failures": [],
+  "omie_failures": [
+    {
+      "date": "2026-03-07",
+      "error": "503 Server Error: Service Unavailable for url: https://www.omie.es/es/file-download?parents=marginalpdbc&filename=marginalpdbc_20260307.1"
+    }
+  ],
   "notes": [
     "REE: media de los puntos de cinco minutos agrupados por hora UTC.",
     "OMIE: fichero marginalpdbc; columnas oficiales MarginalPT y MarginalES.",
