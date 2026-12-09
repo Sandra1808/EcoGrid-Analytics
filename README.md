@@ -165,9 +165,6 @@ ventana para cada servicio, espera sus respuestas HTTP y abre el dashboard. No
 crea el entorno virtual ni instala las dependencias. La primera descarga de
 Maven puede tardar varios minutos.
 
-Para arrancar solo el backend con un JAR proporcionado, consulta la
-[guía del backend local](docs/guia_backend_local.md).
-
 FastAPI activa su planificador automáticamente. Con `ORACLE_ENABLED=true`,
 las tareas pueden insertar o actualizar datos y generar o guardar predicciones
 en la base configurada. Utiliza únicamente una base de pruebas autorizada.
