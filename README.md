@@ -222,4 +222,4 @@ EcoGrid-Analytics/
 │   ├── models/                   # Artefactos de modelos
 │   └── script/                   # Servidor local del dashboard
 └── README.md
-``` 
+```

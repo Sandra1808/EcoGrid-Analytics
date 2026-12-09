@@ -51,6 +51,15 @@ class REEClient:
             # Si no hay token, usar el endpoint público oficial de REE (Apidatos)
             return self._fetch_from_apidatos(start_date, end_date, timeout)
 
+    def fetch_public_demand(
+        self,
+        start_date: datetime,
+        end_date: datetime,
+        timeout: int = 15,
+    ) -> Dict[str, Any]:
+        """Obtiene REE por el endpoint público, sin depender de ESIOS_API_TOKEN."""
+        return self._fetch_from_apidatos(start_date, end_date, timeout)
+
     def _fetch_from_esios(self, start_date: datetime, end_date: datetime, timeout: int) -> Dict[str, Any]:
         """Consulta directa a la API e-sios con autenticación por Token."""
         start_str = start_date.strftime("%Y-%m-%dT00:00")

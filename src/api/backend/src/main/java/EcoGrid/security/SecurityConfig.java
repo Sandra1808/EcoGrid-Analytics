@@ -58,8 +58,8 @@ public class SecurityConfig {
         config.setAllowedOrigins(List.of(
                 "http://127.0.0.1:5500",
                 "http://localhost:5500"));
-        config.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Content-Type", "X-API-Key", "Accept"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(List.of("Content-Type", "X-API-Key", "X-CSRF-TOKEN", "Accept"));
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source =
@@ -77,7 +77,9 @@ public class SecurityConfig {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 // Adecuado para este prototipo local; revisar antes de producción.
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf.ignoringRequestMatchers(request ->
+                        "POST".equals(request.getMethod())
+                                && "/api/predicciones/lote".equals(request.getServletPath())))
                 .securityContext(context ->
                         context.securityContextRepository(securityContextRepository))
                 .authenticationProvider(authenticationProvider)
@@ -86,11 +88,15 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/health",
                                 "/api/auth/login",
+                                "/api/auth/csrf",
                                 "/error").permitAll()
                         // Este endpoint valida su propia X-API-Key.
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/predicciones/lote").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/demanda/historica").permitAll()
+                        .requestMatchers("/api/users", "/api/users/**")
+                        .hasRole("ADMINISTRADOR")
                         .anyRequest().authenticated())
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))

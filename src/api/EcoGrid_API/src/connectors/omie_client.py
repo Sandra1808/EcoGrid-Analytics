@@ -15,7 +15,12 @@ class OMIEClient:
     def __init__(self, base_url: str = OMIE_BASE_URL):
         self.base_url = base_url
 
-    def fetch_marginal_prices(self, date_target: Optional[datetime] = None, timeout: int = 15) -> Dict[str, Any]:
+    def fetch_marginal_prices(
+        self,
+        date_target: Optional[datetime] = None,
+        timeout: int = 15,
+        allow_fallback: bool = True,
+    ) -> Dict[str, Any]:
         """
         Descarga el archivo de precios marginales horarios de OMIE (marginalpdbc).
         Si no se indica fecha, intenta la fecha actual, y si no está disponible, la del día previo.
@@ -23,11 +28,11 @@ class OMIEClient:
         if date_target is None:
             date_target = datetime.now()
 
-        dates_to_try = [
-            date_target,
-            date_target - timedelta(days=1),
-            date_target - timedelta(days=2)
-        ]
+        dates_to_try = [date_target]
+        if allow_fallback:
+            dates_to_try.extend(
+                [date_target - timedelta(days=1), date_target - timedelta(days=2)]
+            )
 
         last_status = 0
         last_error = None
@@ -88,7 +93,12 @@ class OMIEClient:
             "file_extension": "json",
             "raw_content": "",
             "data": None,
-            "summary": "No se pudo obtener el archivo de precios marginales de OMIE tras varios intentos",
+            "summary": (
+                f"No se pudo obtener el archivo de precios marginales de OMIE "
+                f"para {date_target:%Y-%m-%d}"
+                if not allow_fallback
+                else "No se pudo obtener el archivo de precios marginales de OMIE tras varios intentos"
+            ),
             "error": last_error or "Error desconocido al contactar con OMIE"
         }
 

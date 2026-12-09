@@ -139,6 +139,35 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    const crearUsuarioForm = document.getElementById('crearUsuarioForm');
+const resultado = document.getElementById('crearUsuarioResultado');
+
+crearUsuarioForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    clearError();
+    resultado.textContent = '';
+
+    const datos = new FormData(crearUsuarioForm);
+    const boton = crearUsuarioForm.querySelector('button[type="submit"]');
+    boton.disabled = true;
+
+    try {
+        await apiService.createUser({
+            nombre: datos.get('nombre').trim(),
+            email: datos.get('email').trim(),
+            rol: datos.get('rol'),
+            password: datos.get('password')
+        });
+
+        crearUsuarioForm.reset();
+        resultado.textContent = 'Usuario de prueba creado.';
+        await loadUsers();
+    } catch (error) {
+        showError(`No se pudo crear el usuario: ${error.message}`);
+    } finally {
+        boton.disabled = false;
+    }
+});
     // Arranque inicial
     await loadUsers();
     lucide.createIcons();
